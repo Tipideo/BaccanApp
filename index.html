@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Baccanapp</title>
+<meta name="theme-color" content="#FFF8E7">
+<meta name="application-name" content="Baccanapp">
+<meta name="apple-mobile-web-app-title" content="Baccanapp">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<style id="ba-boot-style">
+  html, body { margin: 0; min-height: 100%; background: #FFF8E7; color: #111; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .ba-boot { min-height: 100vh; display: grid; place-items: center; box-sizing: border-box; padding: max(24px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); }
+  .ba-card { width: 100%; max-width: 420px; box-sizing: border-box; background: #fff; border: 2px solid #111; box-shadow: 6px 6px 0 #111; padding: 22px 20px 20px; }
+  .ba-brand { display: inline-block; font-weight: 900; font-size: 26px; letter-spacing: -0.02em; background: #FFD23F; border: 2px solid #111; padding: 2px 10px; transform: rotate(-2deg); margin: 0 0 16px; }
+  .ba-card h2 { font-size: 20px; margin: 0 0 8px; font-weight: 900; text-transform: uppercase; }
+  .ba-card p { margin: 0 0 12px; font-size: 15px; }
+  .ba-card label { display: block; font-size: 13px; font-weight: 700; margin: 12px 0 4px; text-transform: uppercase; letter-spacing: .04em; }
+  .ba-card input { width: 100%; box-sizing: border-box; padding: 12px; border: 2px solid #111; background: #FFF8E7; color: #111; font-size: 16px; border-radius: 0; }
+  .ba-card input:focus { outline: 3px solid #2148F5; outline-offset: 1px; }
+  .ba-btn { margin-top: 18px; width: 100%; padding: 13px; border: 2px solid #111; background: #2148F5; color: #fff; font-size: 16px; font-weight: 800; cursor: pointer; box-shadow: 4px 4px 0 #111; text-transform: uppercase; }
+  .ba-btn:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 #111; }
+  .ba-btn[disabled] { opacity: .6; cursor: default; }
+  .ba-link { background: none; border: 0; color: #111; text-decoration: underline; cursor: pointer; font-size: 14px; padding: 6px 0; margin-top: 12px; display: block; }
+  .ba-msg { min-height: 1.4em; margin-top: 12px; font-size: 14px; }
+  .ba-msg.bad { color: #B3261E; font-weight: 700; }
+  .ba-spin { width: 34px; height: 34px; border: 4px solid #111; border-top-color: #FFD23F; border-radius: 50%; animation: ba-r .8s linear infinite; margin: 8px auto 14px; }
+  @keyframes ba-r { to { transform: rotate(360deg); } }
+  .ba-center { text-align: center; }
+  .ba-steps { margin: 6px 0 4px; padding-left: 22px; font-size: 15px; }
+  .ba-steps li { margin: 6px 0; }
+  .ba-logo { width: 72px; height: 72px; display: block; margin: 0 0 12px; border: 2px solid #111; }
+</style>
+</head>
+<body>
+<div id="ba-boot" class="ba-boot"><div class="ba-card ba-center"><p class="ba-brand">BACCANAPP</p><div class="ba-spin"></div><p>Caricamento…</p></div></div>
+<script>
+/*
+ * Baccanapp – pagina di avvio (sta su GitHub Pages con manifest, sw.js e icone).
+ * Non contiene l'app: all'accesso scarica dallo script Google il "pacchetto" (il codice dell'app), lo
+ * tiene nel telefono e lo usa anche senza rete. Gli aggiornamenti si fanno pubblicando un pacchetto
+ * nuovo dall'app (Tom): questa pagina non cambia. L'indirizzo dello script NON è scritto qui (la pagina
+ * è pubblica): arriva dal link d'invito (…/#s=CODICE) o si incolla al primo avvio, e resta nel telefono.
+ */
+(function () {
+  'use strict';
+  var ISTANZA = 'Baccanapp';
+  var PRE = ISTANZA + ':';
+  var URL_RE = /^https:\/\/script\.google(?:usercontent)?\.com\/[^\s#]*\/exec$/;
+
+  // dati nel browser con il prefisso dell'app (sullo stesso dominio di GitHub possono stare altre app)
+  var S = Storage.prototype, rawGet = S.getItem, rawSet = S.setItem, rawRemove = S.removeItem, rawKey = S.key;
+  S.getItem = function (k) { return rawGet.call(this, PRE + k); };
+  S.setItem = function (k, v) { return rawSet.call(this, PRE + k, v); };
+  S.removeItem = function (k) { return rawRemove.call(this, PRE + k); };
+
+  function fromLink(t) {
+    t = String(t || '').trim();
+    var m = t.match(/[#&?]s=([A-Za-z0-9_-]{10,})/) || t.match(/^([A-Za-z0-9_-]{20,})$/);
+    if (m) return 'https://script.google.com/macros/s/' + m[1] + '/exec';
+    return URL_RE.test(t) ? t : null;
+  }
+  function ls(k, v) {
+    try {
+      if (v === undefined) return JSON.parse(localStorage.getItem(k) || 'null');
+      if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v));
+    } catch (e) { return null; }
+  }
+
+  // ---------- codice dell'app salvato nel telefono (IndexedDB) ----------
+  function db() {
+    return new Promise(function (ok, ko) {
+      var r = indexedDB.open(PRE + 'codice', 1);
+      r.onupgradeneeded = function () { r.result.createObjectStore('b'); };
+      r.onsuccess = function () { ok(r.result); };
+      r.onerror = function () { ko(r.error); };
+    });
+  }
+  function idbGet(k) {
+    return db().then(function (d) {
+      return new Promise(function (ok) {
+        var q = d.transaction('b').objectStore('b').get(k);
+        q.onsuccess = function () { ok(q.result || null); d.close(); };
+        q.onerror = function () { ok(null); d.close(); };
+      });
+    }).catch(function () { return null; });
+  }
+  function idbPut(k, v) {
+    return db().then(function (d) {
+      return new Promise(function (ok, ko) {
+        var t = d.transaction('b', 'readwrite');
+        if (v === null) t.objectStore('b').delete(k); else t.objectStore('b').put(v, k);
+        t.oncomplete = function () { d.close(); ok(); };
+        t.onerror = function () { d.close(); ko(t.error); };
+      });
+    });
+  }
+
+  // ---------- chiamate allo script ----------
+  function call(url, body, ms) {
+    var ctl = new AbortController();
+    var timer = setTimeout(function () { ctl.abort(); }, ms || 30000);
+    return fetch(url, { method: 'POST', body: JSON.stringify(body), signal: ctl.signal, redirect: 'follow' })
+      .then(function (r) { if (!r.ok) throw new Error('lo script ha risposto ' + r.status); return r.json(); })
+      .catch(function (e) {
+        if (e.name === 'AbortError') throw new Error('lo script non risponde');
+        if (e instanceof SyntaxError) throw new Error('lo script non risponde come dovrebbe: nel deployment "Chi ha accesso" deve essere "Chiunque"');
+        throw new Error(String(e.message || e).indexOf('script') >= 0 ? e.message : 'nessuna risposta dallo script: sei online?');
+      })
+      .finally(function () { clearTimeout(timer); });
+  }
+
+  // ---------- schermate ----------
+  var box = document.getElementById('ba-boot');
+  function h(tag, attrs, kids) {
+    var n = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) {
+      if (k === 'text') n.textContent = attrs[k];
+      else if (k.slice(0, 2) === 'on') n.addEventListener(k.slice(2), attrs[k]);
+      else n.setAttribute(k, attrs[k]);
+    });
+    (kids || []).forEach(function (c) { if (c) n.append(c); });
+    return n;
+  }
+  function screen(kids, center) {
+    var card = h('div', { class: 'ba-card' + (center ? ' ba-center' : '') }, [h('p', { class: 'ba-brand', text: 'BACCANAPP' })].concat(kids));
+    box.replaceChildren(card);
+    var first = card.querySelector('input'); if (first) first.focus();
+    return card;
+  }
+  function loading(text) { screen([h('div', { class: 'ba-spin' }), h('p', { id: 'ba-loading', text: text || 'Caricamento…' })], true); }
+  function problem(text, actions) {
+    screen([h('h2', { text: 'Non riesco ad aprire l\'app' }), h('p', { id: 'ba-problem', text: text })].concat(actions || [h('button', { class: 'ba-btn', text: 'Riprova', onclick: function () { location.reload(); } })]));
+  }
+  function form(title, intro, fields, button, onsubmit, extra) {
+    var msg = h('p', { class: 'ba-msg', id: 'ba-msg' });
+    var inputs = fields.map(function (f) { return h('input', f.attrs); });
+    var kids = [h('h2', { text: title })];
+    if (intro) kids.push(h('p', { text: intro }));
+    fields.forEach(function (f, i) { kids.push(h('label', { for: f.attrs.id, text: f.label }), inputs[i]); });
+    var btn = h('button', { class: 'ba-btn', type: 'submit', id: 'ba-go', text: button });
+    var f = h('form', { onsubmit: function (ev) {
+      ev.preventDefault();
+      btn.disabled = true; msg.className = 'ba-msg'; msg.textContent = 'Un momento…';
+      new Promise(function (ok) { ok(onsubmit(inputs.map(function (i) { return i.value; }))); }).catch(function (err) {
+        msg.className = 'ba-msg bad'; msg.textContent = err.message || String(err); btn.disabled = false;
+      });
+    } }, kids.concat([btn, msg]).concat(extra || []));
+    screen([f]);
+  }
+
+  // ---------- passi dell'avvio ----------
+  function askUrl(err) {
+    var paste = navigator.clipboard && navigator.clipboard.readText ? h('button', { type: 'button', class: 'ba-link', id: 'ba-paste', text: 'Incolla il link copiato', onclick: function () {
+      navigator.clipboard.readText().then(function (t) { var i = document.getElementById('ba-url'); i.value = String(t || '').trim(); if (fromLink(i.value)) document.getElementById('ba-go').click(); }).catch(function () { /* si incolla a mano */ });
+    } }) : null;
+    form('Primo avvio', 'Apri il link di Baccanapp che ti è arrivato per mail, oppure copialo e incollalo qui.',
+      [{ label: 'Link di Baccanapp', attrs: { id: 'ba-url', type: 'url', placeholder: 'https://…#s=…', autocapitalize: 'none', spellcheck: 'false', required: '' } }],
+      'Avanti', function (v) {
+        var url = fromLink(v[0]);
+        if (!url) throw new Error('Non è il link di Baccanapp: copialo intero dalla mail (finisce con #s= e un codice).');
+        ls('ba-url', url);
+        return askLogin(url);
+      }, [paste]);
+    if (err) { var m = document.getElementById('ba-msg'); m.className = 'ba-msg bad'; m.textContent = err; }
+  }
+  function askLogin(url, note) {
+    form('Entra', note || '', [
+      { label: 'Nome utente', attrs: { id: 'ba-user', autocomplete: 'username', placeholder: 'nome.cognome', autocapitalize: 'none', spellcheck: 'false', required: '' } },
+      { label: 'Password', attrs: { id: 'ba-pw', type: 'password', autocomplete: 'current-password', required: '' } }
+    ], 'Entra', function (v) {
+      var user = v[0].trim().toLowerCase(), pw = v[1];
+      return call(url, { op: 'accesso', user: user, pw: pw, dove: navigator.platform || '' }).then(function (r) {
+        if (!r.ok) throw new Error(r.error || 'Accesso non riuscito.');
+        var sess = { url: url, t: r.t, account: r.account, il: new Date().toISOString() };
+        ls('ba-sessione', sess);
+        if (r.account.cambiaPassword) return askNewPassword(sess, pw);
+        return code(sess);
+      });
+    }, [h('button', { type: 'button', class: 'ba-link', id: 'ba-change-url', text: 'Cambia link', onclick: function () { ls('ba-url', null); askUrl(); } })]);
+  }
+  function askNewPassword(sess, current) {
+    var fields = [];
+    if (!current) fields.push({ label: 'Password di adesso', attrs: { id: 'ba-old', type: 'password', autocomplete: 'current-password', required: '' } });
+    fields.push({ label: 'Password nuova (almeno 8 caratteri)', attrs: { id: 'ba-new', type: 'password', autocomplete: 'new-password', required: '' } });
+    fields.push({ label: 'Ripetila', attrs: { id: 'ba-new2', type: 'password', autocomplete: 'new-password', required: '' } });
+    form('Scegli la tua password', 'È il primo accesso: la password provvisoria va cambiata con una tua.', fields, 'Salva e continua', function (v) {
+      var old = current || v[0], nuova = v[v.length - 2], rip = v[v.length - 1];
+      if (nuova.length < 8) throw new Error('Almeno 8 caratteri.');
+      if (nuova !== rip) throw new Error('Le due password nuove non sono uguali.');
+      return call(sess.url, { op: 'cambia_password', t: sess.t, vecchia: old, nuova: nuova }).then(function (r) {
+        if (!r.ok) { if (r.error === 'gettone' || r.error === 'disattivato') return expired(sess, r.error); throw new Error(r.error || 'Non riuscito.'); }
+        sess.account = r.account; ls('ba-sessione', sess);
+        return code(sess);
+      });
+    });
+  }
+  function expired(sess, why) {
+    ls('ba-sessione', null);
+    askLogin(sess.url, why === 'disattivato' ? 'Questo account è disattivato: chiedi a Tom.' : 'Su questo telefono l\'accesso non vale più (password cambiata o account aggiornato): rientra.');
+  }
+  function askFirstPackage(sess) {
+    var input = h('input', { type: 'file', id: 'ba-file', accept: '.pacchetto,.json' });
+    var msg = h('p', { class: 'ba-msg', id: 'ba-msg' });
+    var go = h('button', { class: 'ba-btn', id: 'ba-publish', text: 'Pubblica e apri', onclick: function () {
+      var f = input.files[0];
+      if (!f) { msg.className = 'ba-msg bad'; msg.textContent = 'Scegli prima il file.'; return; }
+      go.disabled = true; msg.className = 'ba-msg';
+      f.text().then(function (text) { return publish(sess, text, function (s) { msg.textContent = s; }); })
+        .then(function () { return code(sess); })
+        .catch(function (err) { msg.className = 'ba-msg bad'; msg.textContent = err.message; go.disabled = false; });
+    } });
+    screen([h('h2', { text: 'Prima pubblicazione' }), h('p', { text: 'Sullo script non c\'è ancora l\'app. Scegli il file del pacchetto (Baccanapp-….pacchetto): lo carico su Drive e da lì lo prendono tutti.' }), input, go, msg]);
+  }
+  function publish(sess, text, onStep) {
+    var p;
+    try { p = JSON.parse(text); } catch (e) { return Promise.reject(new Error('Il file non è un pacchetto di Baccanapp (non si legge).')); }
+    if (!p || p.app !== ISTANZA || !p.versione || !Array.isArray(p.js)) return Promise.reject(new Error('Il file non è un pacchetto di Baccanapp.'));
+    var PEZZO = 1500000, n = Math.ceil(text.length / PEZZO), carico = 'pacchetto-' + Date.now().toString(36), i = 0;
+    function next() {
+      if (i >= n) { onStep && onStep('Finisco…'); return call(sess.url, { op: 'pacchetto_fine', t: sess.t, carico: carico, pezzi: n }, 120000); }
+      onStep && onStep('Carico la versione ' + p.versione + '… ' + Math.round(i / n * 100) + '%');
+      return call(sess.url, { op: 'pacchetto_parte', t: sess.t, carico: carico, indice: i, testo: text.slice(i * PEZZO, (i + 1) * PEZZO) }, 120000)
+        .then(function (r) { if (!r.ok) throw new Error(r.error === 'permesso' ? 'Solo Tom pubblica le versioni.' : r.error || 'caricamento non riuscito'); i++; return next(); });
+    }
+    return next().then(function (r) { if (!r.ok) throw new Error(r.error === 'permesso' ? 'Solo Tom pubblica le versioni.' : r.error || 'pubblicazione non riuscita'); return r; });
+  }
+  function fetchPackage(sess, cached, ms) {
+    return call(sess.url, { op: 'pacchetto', t: sess.t, ha: cached ? cached.id : '' }, ms || 90000).then(function (r) {
+      if (!r.ok) { var e = new Error(r.error || 'errore'); e.code = r.error; throw e; }
+      if (r.vuoto) return { vuoto: true };
+      if (r.uguale) return cached;
+      if (!r.p || r.p.app !== ISTANZA) throw new Error('il pacchetto sullo script non è di Baccanapp');
+      var pkg = { id: r.id, info: r.info, p: r.p, preso: new Date().toISOString() };
+      return idbPut('pacchetto', pkg).then(function () { return pkg; }, function () { return pkg; });
+    });
+  }
+  function code(sess) {
+    return idbGet('pacchetto').then(function (cached) {
+      // con l'app già nel telefono si parte subito e si controlla in sottofondo se c'è una versione nuova
+      if (cached) { run(cached, sess); setTimeout(function () { backgroundCheck(sess, cached); }, 3000); return; }
+      loading('Scarico l\'app (solo la prima volta ci mette un po\')…');
+      return fetchPackage(sess, null).then(function (pkg) {
+        if (pkg.vuoto) {
+          if (sess.account.ruolo === 'admin') return askFirstPackage(sess);
+          return problem('L\'app non è ancora stata pubblicata: chiedi a Tom.');
+        }
+        run(pkg, sess);
+      }, function (err) {
+        if (err.code === 'gettone' || err.code === 'disattivato') return expired(sess, err.code);
+        if (err.code === 'cambia_password') return askNewPassword(sess, null);
+        problem('Per il primo avvio serve la rete (' + err.message + ').');
+      });
+    });
+  }
+  function backgroundCheck(sess, cached) {
+    fetchPackage(sess, cached).then(function (pkg) {
+      if (pkg && !pkg.vuoto && pkg.id !== cached.id) {
+        ls('ba-nuova', pkg.p.versione);
+        if (window.BA_BOOT && typeof window.BA_BOOT.onUpdateReady === 'function') window.BA_BOOT.onUpdateReady(pkg.p.versione);
+      }
+    }).catch(function (err) {
+      if (err.code === 'gettone' || err.code === 'disattivato') { ls('ba-sessione', null); if (window.BA_BOOT && window.BA_BOOT.onExpired) window.BA_BOOT.onExpired(err.code); }
+    });
+  }
+
+  // ---------- avvio dell'app ----------
+  var VERSIONE_AVVIO = 1, started = false;
+  function wipeLocal() {
+    var keys = [];
+    for (var i = 0; i < localStorage.length; i++) { var k = rawKey.call(localStorage, i); if (k && k.indexOf(PRE) === 0) keys.push(k); }
+    keys.forEach(function (k) { if (k !== PRE + 'ba-url' && k !== PRE + 'ba-browser') rawRemove.call(localStorage, k); });
+    try { indexedDB.deleteDatabase(PRE + 'codice'); } catch (e) { /* niente */ }
+  }
+  function failed(msg) {
+    started = false;
+    problem(msg, [h('button', { class: 'ba-btn', text: 'Riscarica l\'app', onclick: function () { idbPut('pacchetto', null).then(function () { location.reload(); }); } })]);
+  }
+  function run(pkg, sess) {
+    if (started) return;
+    started = true;
+    var p = pkg.p;
+    if (/[#&?]s=/.test(location.hash)) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { location.hash = ''; } }
+    window.BA_BOOT = {
+      istanza: ISTANZA, url: sess.url, token: sess.t, account: sess.account, versione: p.versione, pacchetto: pkg.info || null, avvio: VERSIONE_AVVIO,
+      installata: installed(), pagina: location.href.split('#')[0].split('?')[0],
+      call: function (op, extra, ms) { return call(sess.url, Object.assign({ op: op, t: sess.t }, extra || {}), ms || 60000); },
+      publish: function (text, onStep) { return publish(sess, text, onStep).then(function (r) { return fetchPackage(sess, null).then(function () { return r; }); }); },
+      reloadApp: function () { return idbPut('pacchetto', null).then(function () { location.reload(); }); },
+      setAccount: function (a) { sess.account = a; ls('ba-sessione', sess); window.BA_BOOT.account = a; },
+      logout: function (wipe) { var done = function () { ls('ba-sessione', null); if (wipe) wipeLocal(); setTimeout(function () { location.reload(); }, 200); }; return call(sess.url, { op: 'esci', t: sess.t }, 8000).then(done, done); },
+      onUpdateReady: null, onExpired: null
+    };
+    document.getElementById('ba-boot-style').remove();
+    (p.css || []).forEach(function (c) { var s = document.createElement('style'); s.textContent = c; document.head.append(s); });
+    document.body.innerHTML = p.html;
+    try {
+      (p.js || []).forEach(function (j) { var s = document.createElement('script'); s.textContent = j.testo + '\n//# sourceURL=' + j.nome; document.body.append(s); });
+    } catch (e) { return failed('La versione ' + p.versione + ' non è partita (' + (e && e.message || e) + ').'); }
+    if (!window.BA || !window.BA.started) failed('La versione ' + p.versione + ' dell\'app non è partita.');
+  }
+
+  // ---------- installazione sulla schermata Home ----------
+  var deferred = null;
+  window.addEventListener('beforeinstallprompt', function (ev) { ev.preventDefault(); deferred = ev; var b = document.getElementById('ba-install'); if (b) b.hidden = false; });
+  function installed() { return !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true; }
+  var ua = navigator.userAgent || '';
+  var IOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  var ANDROID = /Android/.test(ua);
+  function offerInstall() { return !installed() && !ls('ba-browser') && (IOS || ANDROID) && (location.protocol === 'https:' || location.hostname === 'localhost'); }
+  function installScreen(next) {
+    var steps = IOS ? [['Tocca Condividi (il quadrato con la freccia).'], ['Tocca ', h('strong', { text: 'Aggiungi alla schermata Home' }), ', poi Aggiungi.'], ['Chiudi Safari e apri ', h('strong', { text: 'Baccanapp' }), ' dall\'icona.']]
+      : [['Tocca il menu ⋮ di Chrome (in alto a destra).'], ['Tocca ', h('strong', { text: 'Installa app' }), ' (o Aggiungi a schermata Home).'], ['Apri ', h('strong', { text: 'Baccanapp' }), ' dall\'icona.']];
+    var ol = h('ol', { class: 'ba-steps' }, steps.map(function (s) { return h('li', {}, s); }));
+    var msg = h('p', { class: 'ba-msg', id: 'ba-msg' });
+    var link = location.href;
+    var copy = /[#&?]s=/.test(location.hash) && navigator.clipboard ? h('button', { type: 'button', class: 'ba-link', id: 'ba-copy', text: 'Copia il link (se l\'app te lo chiede, lo incolli)', onclick: function () {
+      navigator.clipboard.writeText(link).then(function () { msg.textContent = 'Link copiato.'; }, function () { msg.textContent = 'Non riesco a copiarlo: riapri il link dalla mail.'; });
+    } }) : null;
+    var inst = h('button', { type: 'button', class: 'ba-btn', id: 'ba-install', text: 'Installa Baccanapp', onclick: function () {
+      if (!deferred) return;
+      deferred.prompt();
+      deferred.userChoice.then(function (c) { if (c && c.outcome === 'accepted') msg.textContent = 'Fatto: apri Baccanapp dall\'icona.'; deferred = null; inst.hidden = true; });
+    } });
+    inst.hidden = !deferred;
+    screen([h('img', { class: 'ba-logo', src: 'apple-touch-icon.png', alt: '' }), h('h2', { text: 'Mettila sul telefono' }), h('p', { text: 'Così si apre come un\'app, a schermo intero, e ti arrivano le notifiche.' }), inst, ol,
+      IOS ? h('p', { class: 'ba-msg', text: 'Su iPhone va fatto da Safari.' }) : null, copy, msg,
+      h('button', { type: 'button', class: 'ba-link', id: 'ba-browser', text: 'No, continua nel browser', onclick: function () { ls('ba-browser', true); next(); } })]);
+  }
+
+  // ---------- via ----------
+  function start() {
+    var dalLink = fromLink(location.hash);
+    if (dalLink) ls('ba-url', dalLink);
+    var url = ls('ba-url'), sess = ls('ba-sessione');
+    if (offerInstall()) return installScreen(function () { proceed(url, sess); });
+    proceed(url, sess);
+  }
+  function proceed(url, sess) {
+    if (!url) return askUrl();
+    if (!sess || sess.url !== url || !sess.t) return askLogin(url);
+    if (sess.account && sess.account.cambiaPassword) return askNewPassword(sess, null);
+    code(sess);
+  }
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    navigator.serviceWorker.register('sw.js').catch(function () { /* senza: funziona lo stesso */ });
+  }
+  start();
+})();
+</script>
+</body>
+</html>
